@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agentic OS</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="/lib/@fontsource-variable/red-hat-display/index.css">
+<link rel="stylesheet" href="/lib/@fontsource-variable/jetbrains-mono/index.css">
+<link rel="stylesheet" href="/lib/@xterm/xterm/css/xterm.css">
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="app.js"></script>
+</head>
+<body data-view="home" data-theme="room">
+<div class="room" aria-hidden="true"><i></i><i></i><i></i></div>
+<canvas id="web" aria-label="Your vault drawn as a web of notes. Use the Vault view to browse the same notes as a list."></canvas>
+<div id="labels" aria-hidden="true"></div>
+<div id="tip" class="tip" hidden></div>
+
+<nav class="rail glass" aria-label="Views">
+  <button data-go="home" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/></svg></button>
+  <button data-go="vault" aria-label="Vault"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.4"/><circle cx="5" cy="6" r="1.7"/><circle cx="19" cy="7" r="1.7"/><circle cx="6" cy="18.5" r="1.7"/><circle cx="18" cy="18" r="1.7"/><path d="m6.3 7.1 3.9 3.2m7.4-2.4-3.7 2.6m-6.6 6.7 3-3.3m6.5 3-2.9-2.9"/></svg></button>
+  <button data-go="skills" aria-label="Skills"><svg viewBox="0 0 24 24"><path d="M12 4c.6 4.6 3.4 7.4 8 8-4.6.6-7.4 3.4-8 8-.6-4.6-3.4-7.4-8-8 4.6-.6 7.4-3.4 8-8z"/></svg></button>
+  <button data-go="terminal" aria-label="Terminals"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="m7.5 10 2.5 2.2-2.5 2.3m5 .2h4"/></svg><b id="term-count" hidden></b></button>
+  <span></span>
+  <button data-go="settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 8h9m5 0h2M4 16h2m5 0h9"/><circle cx="15.5" cy="8" r="2.4"/><circle cx="8.5" cy="16" r="2.4"/></svg></button>
+</nav>
+
+<header class="top">
+  <h1 id="hello">Good day</h1>
+  <dl id="figures"></dl>
+  <div class="switch glass" role="group" aria-label="Agent">
+    <button data-provider="claude">Claude</button><button data-provider="codex">Codex</button>
+  </div>
+  <time id="clock"></time>
+</header>
+
+<main>
+  <section id="home">
+    <div class="areas"><div id="areas" class="pills" role="group" aria-label="Focus areas"></div><p id="area-text" hidden></p></div>
+    <div class="col left"><article class="card ink" id="needs"></article><article class="card" id="news" hidden></article></div>
+    <div class="col right"><article class="card day" id="day"></article><article class="card" id="counts"></article><article class="card" id="channels"></article><article class="card" id="week"></article></div>
+  </section>
+
+  <section id="vault" hidden>
+    <aside class="tree ink"><label class="find"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m15.5 15.5 4 4"/></svg><input id="find" type="search" placeholder="Find a note" aria-label="Find a note" autocomplete="off"></label><div id="tree"></div></aside>
+    <div class="shape glass" role="group" aria-label="Shape of the web"><button data-shape="sphere">Sphere</button><button data-shape="galaxy">Galaxy</button></div>
+    <p class="legend" id="legend"></p>
+    <article class="reader card" id="reader" hidden></article>
+  </section>
+
+  <section id="skills" hidden><div class="card sheet"><div class="sheet-head"><h2>Skills</h2><label class="find"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m15.5 15.5 4 4"/></svg><input id="skill-find" type="search" placeholder="Find a skill" aria-label="Find a skill" autocomplete="off"></label></div><div id="skill-list"></div></div></section>
+
+  <section id="terminal" hidden><div class="sheet ink term"><div class="sheet-head"><div id="tabs" class="pills" role="group" aria-label="Open terminals"></div><div class="pills"><button data-open="claude">New Claude</button><button data-open="codex">New Codex</button><button data-open="shell">New shell</button></div></div><div id="screen"></div></div></section>
+
+  <section id="settings" hidden><form class="card sheet" id="settings-form"></form></section>
+</main>
+
+<div class="answer card" id="answer" hidden aria-live="polite"></div>
+
+<form class="ask" id="ask">
+  <div id="flows" class="pills"></div>
+  <div class="bar glass">
+    <button type="button" id="mic" aria-label="Talk"><svg viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button>
+    <input id="q" autocomplete="off" placeholder="Ask, open or start something" aria-label="Ask, open or start something">
+    <button id="send" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M5 12h13m-5.5-6 6 6-6 6"/></svg></button>
+  </div>
+</form>
+<div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
