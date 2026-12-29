@@ -19,6 +19,10 @@
 
 <nav class="rail glass" aria-label="Views">
   <button data-go="home" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/></svg></button>
+  <button data-go="calendar" aria-label="Calendar and to-dos"><svg viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10.2h16M8.5 3.5v4m7-4v4"/></svg><b id="cal-count" hidden></b></button>
+  <button data-go="review" aria-label="Review videos"><svg viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="3"/><path d="m10.4 9.2 4.6 2.8-4.6 2.8z"/></svg><b id="review-count" hidden></b></button>
+  <button data-go="log" aria-label="Body"><svg viewBox="0 0 24 24"><path d="M3.5 12.5h4l2.3-6 4.3 12 2.3-6h4.1"/></svg></button>
+  <button data-go="money" aria-label="Money"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M14.8 9.4c-.6-.9-1.6-1.3-2.8-1.3-1.600 0-2.800.8-2.800 2 0 2.700 5.800 1.200 5.800 3.900 0 1.200-1.300 2-3 2-1.300 0-2.400-.5-3-1.400M12 6.600v10.800"/></svg></button>
   <button data-go="vault" aria-label="Vault"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.4"/><circle cx="5" cy="6" r="1.7"/><circle cx="19" cy="7" r="1.7"/><circle cx="6" cy="18.5" r="1.7"/><circle cx="18" cy="18" r="1.7"/><path d="m6.3 7.1 3.9 3.2m7.4-2.4-3.7 2.6m-6.6 6.7 3-3.3m6.5 3-2.9-2.9"/></svg></button>
   <button data-go="skills" aria-label="Skills"><svg viewBox="0 0 24 24"><path d="M12 4c.6 4.6 3.4 7.4 8 8-4.6.6-7.4 3.4-8 8-.6-4.6-3.4-7.4-8-8 4.6-.6 7.4-3.4 8-8z"/></svg></button>
   <button data-go="terminal" aria-label="Terminals"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="m7.5 10 2.5 2.2-2.5 2.3m5 .2h4"/></svg><b id="term-count" hidden></b></button>
@@ -49,6 +53,11 @@
     <article class="reader card" id="reader" hidden></article>
   </section>
 
+  <section id="calendar" hidden><div class="card sheet split"></div></section>
+  <section id="review" hidden><div class="card sheet split"></div></section>
+  <section id="log" hidden><div class="card sheet"></div></section>
+  <section id="money" hidden><div class="card sheet"></div></section>
+
   <section id="skills" hidden><div class="card sheet"><div class="sheet-head"><h2>Skills</h2><label class="find"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m15.5 15.5 4 4"/></svg><input id="skill-find" type="search" placeholder="Find a skill" aria-label="Find a skill" autocomplete="off"></label></div><div id="skill-list"></div></div></section>
 
   <section id="terminal" hidden><div class="sheet ink term"><div class="sheet-head"><div id="tabs" class="pills" role="group" aria-label="Open terminals"></div><div class="pills"><button data-open="claude">New Claude</button><button data-open="codex">New Codex</button><button data-open="shell">New shell</button></div></div><div id="screen"></div></div></section>
@@ -66,6 +75,7 @@
     <button id="send" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M5 12h13m-5.5-6 6 6-6 6"/></svg></button>
   </div>
 </form>
+<dialog id="dialog" class="card"></dialog>
 <div id="toast" class="toast" role="status" hidden></div>
 </body>
 </html>

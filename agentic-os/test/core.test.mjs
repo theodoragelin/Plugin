@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Vault, extractLinks, frontmatter, parseHot } from '../server/vault.mjs';
 import { route } from '../server/router.mjs';
+import { nextDate, parseWhen, readMoney, Videos } from '../server/desk.mjs';
 import { filesIn } from '../server/agent.mjs';
 import { build } from './demo-vault.mjs';
 import { start } from '../server/index.mjs';
@@ -82,6 +83,13 @@ test('router tiers, English and Norwegian', () => {
   t('Hva må jeg bestemme for nettsidene?', 2, 'ask');
   t('show me the galaxy', 1, 'view', { view: 'galaxy' });
   t('husk at jeg må ringe Kari', 1, 'save', { text: 'jeg må ringe Kari' });
+  t('remind me to call Kari tomorrow', 1, 'todo', { text: 'call Kari tomorrow' });
+  t('husk å ringe Kari i morgen', 1, 'todo', { text: 'ringe Kari i morgen' });
+  t('Add milk to my to-do list', 1, 'todo', { text: 'milk' });
+  t('remember that the coach said yes', 1, 'save');
+  t('open my to-do list', 1, 'view', { view: 'calendar' });
+  t('show me the money', 1, 'view', { view: 'money' });
+  t('Can you write a to-do app', 3, 'work');
   t('Notes on what happened in May?', 2, 'ask');
   t('run plan today', 3, 'skill', { skill: 'flow:plan' });
   t('Can you create a report about delays', 3, 'work');
@@ -112,4 +120,65 @@ test('http: answering an open item writes one inbox note and clears it', async (
   const after = (await call('GET', '/api/state')).json();
   assert.ok(!after.hot.needs.some(n => n.id === item.id));
   assert.equal(after.hot.needs.length, s.hot.needs.length - 1);
+});
+
+test('to-dos: day and time are read from the end of the text', () => {
+  const now = new Date(2026, 11, 29, 10); // a Tuesday
+  const p = s => { const r = parseWhen(s, now); return [r.title, r.date, r.time]; };
+  assert.deepEqual(p('call Kari tomorrow at 14:00'), ['call Kari', '2026-12-30', '14:00']);
+  assert.deepEqual(p('ringe Kari på fredag kl 9'), ['ringe Kari', '2027-01-01', '09:00']);
+  assert.deepEqual(p('gym at 6 pm'), ['gym', '2026-12-29', '18:00']);
+  assert.deepEqual(p('pay rent on tuesday'), ['pay rent', '2027-01-05', undefined]);
+  assert.deepEqual(p('hand in 2027-02-30'), ['hand in 2027-02-30', undefined, undefined]);
+  assert.deepEqual(p('watch the sun'), ['watch the sun', undefined, undefined]);
+  assert.deepEqual(p('tomorrow'), ['tomorrow', undefined, undefined]);
+  assert.equal(nextDate('2027-01-31', 'month'), '2027-02-28');
+  assert.equal(nextDate('2026-12-31', 'day'), '2027-01-01');
+});
+test('desk: add, repeat, refuse bad rows, delete', async () => {
+  const add = async (body, status = 200) => { const r = await call('POST', '/api/desk', body); assert.equal(r.status, status, r.body); return r.json(); };
+  const { item } = await add({ type: 'tasks', item: { repeat: 'day', date: '2020-01-01' }, quick: 'stretch' });
+  assert.deepEqual([item.title, item.date], ['stretch', '2020-01-01']);
+  const again = await add({ type: 'tasks', item: { ...item, done: true } });
+  assert.equal(again.item.done, false); assert.ok(again.item.date > new Date().toISOString().slice(0, 10));
+  await add({ type: 'tasks', item: { title: ' ' } }, 400);
+  await add({ type: 'log', item: { kind: 'rehab', date: '2026-01-01', pain: 11 } }, 400);
+  await add({ type: '__proto__', item: {} }, 400);
+  await call('POST', '/api/desk/delete', { type: 'tasks', id: item.id });
+  assert.ok(!(await call('GET', '/api/desk')).json().tasks.some(t => t.id === item.id));
+});
+test('body log becomes one inbox note, money never does', async () => {
+  const inbox = () => fs.readdirSync(path.join(root, 'inbox')).length, before = inbox();
+  await call('POST', '/api/desk', { type: 'money', item: { kind: 'account', name: 'Bank', amount: 5 } });
+  assert.equal(inbox(), before);
+  const r = (await call('POST', '/api/desk', { type: 'log', item: { kind: 'rehab', date: '2026-01-02', pain: 3, note: 'ok' } })).json();
+  assert.equal(inbox(), before + 1); assert.match(fs.readFileSync(path.join(root, r.file), 'utf8'), /Pain, 0 to 10: 3/);
+  await call('POST', '/api/desk', { type: 'log', item: { ...r.item, pain: 2 } });
+  assert.equal(inbox(), before + 1);
+});
+test('money refresh: bad rows are left out, unknown balances stay unknown', async () => {
+  const f = path.join(tmp, 'money.json');
+  fs.writeFileSync(f, JSON.stringify({ currency: 'NOK', items: [{ kind: 'debt', name: 'Card' }, { kind: 'debt', name: 'X', amount: '12' }, null], months: [{ month: '2026-13', in: 1, out: 1 }, { month: '2026-02', in: 1, out: 2 }] }));
+  const m = await readMoney(f);
+  assert.deepEqual(m.items, [{ kind: 'debt', name: 'Card' }]); assert.equal(m.months.length, 1);
+  fs.writeFileSync(f, 'nope'); assert.ok((await readMoney(f)).error);
+});
+test('videos: versions group, ranges stream, verdicts save, iCloud files stay shut', async () => {
+  const dir = path.join(tmp, 'films'); fs.mkdirSync(path.join(dir, 'old'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'Red kite v2.mp4'), '0123456789'); fs.writeFileSync(path.join(dir, 'old/red-kite_v1.mp4'), 'x'); fs.writeFileSync(path.join(dir, '.Away v3.mp4.icloud'), 'stub');
+  await call('POST', '/api/config', { videoFolder: dir });
+  const { groups } = (await call('GET', '/api/videos')).json(), kite = groups.find(g => /kite/i.test(g.title)), away = groups.find(g => g.title === 'Away');
+  assert.deepEqual(kite.versions.map(v => v.version), [2, 1]);
+  assert.ok(!JSON.stringify(groups).includes(dir));
+  const id = kite.versions[0].id, get = range => call('GET', '/video/' + id, null, range && { Range: range });
+  assert.equal((await get()).body, '0123456789');
+  const part = await get('bytes=2-4'); assert.deepEqual([part.status, part.body], [206, '234']);
+  assert.equal((await get('bytes=-3')).body, '789'); assert.equal((await get('bytes=50-')).status, 416);
+  assert.equal((await call('GET', '/video/' + away.versions[0].id)).status, 409);
+  assert.equal((await call('GET', '/video/..%2fsecret.md')).status, 404);
+  assert.equal((await call('POST', '/api/review', { id, verdict: 'change' })).status, 400);
+  assert.equal((await call('POST', '/api/review/job', { id })).status, 400);
+  const r = (await call('POST', '/api/review', { id, verdict: 'change', comment: '0:03 slower' })).json();
+  assert.match(fs.readFileSync(path.join(root, r.file), 'utf8'), /0:03 slower/);
+  assert.equal((await call('GET', '/api/videos')).json().groups.find(g => /kite/i.test(g.title)).versions[0].review.verdict, 'change');
 });

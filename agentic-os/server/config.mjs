@@ -10,6 +10,8 @@ const DEFAULTS = {
   vault: '',
   hotNote: '',          // blank = look for wiki/hot.md, then any hot.md
   inboxFolder: 'inbox', // the only folder this app ever writes notes to
+  videoFolder: '',      // finished videos to review, outside or inside the vault
+  logToVault: true,     // each new body log entry also becomes one inbox note
   theme: 'room',
   provider: 'claude',
   speak: true,
@@ -18,7 +20,8 @@ const DEFAULTS = {
 };
 
 const EDITABLE = {
-  name: isStr, vault: isStr, hotNote: isStr, inboxFolder: isStr, voice: isStr,
+  name: isStr, vault: isStr, hotNote: isStr, inboxFolder: isStr, voice: isStr, videoFolder: isStr,
+  logToVault: v => typeof v === 'boolean',
   theme: v => ['room', 'moss', 'paper'].includes(v),
   provider: v => ['claude', 'codex'].includes(v),
   speak: v => typeof v === 'boolean',
@@ -64,6 +67,7 @@ export function createStore(dataDir, overrides = {}) {
   return {
     dataDir,
     liveFile: path.join(dataDir, 'live.json'),
+    moneyFile: path.join(dataDir, 'money.json'),
     state,
     saveState: () => writeJson(stateFile, state),
     get config() { return { ...DEFAULTS, ...saved, ...overrides }; },

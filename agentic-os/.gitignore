@@ -1,3 +1,4 @@
 node_modules/
 data/
-test/.demo-vault*/
+test/.demo-*/
+preview/

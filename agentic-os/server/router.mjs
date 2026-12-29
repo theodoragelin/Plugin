@@ -25,17 +25,23 @@ export function bestMatch(query, items, name) {
 
 const VIEWS = [
   [/^(home|today|dashboard|hjem|i dag)$/, 'home'], [/^(vault|web|graph|brain|hvelvet|nettet)$/, 'vault'],
+  [/^(calendar|to ?-?dos?( list)?|tasks|content( calendar| plan)?|kalender(en)?|oppgaver|huskeliste(n)?|innholdsplan(en)?)$/, 'calendar'],
+  [/^(review|videos?|review screen|videoer)$/, 'review'], [/^(body|rehab|body log|match log|rehab log|logg(en)?|kroppen)$/, 'log'], [/^(money|finances?|financial page|budget|økonomi(en)?|penger)$/, 'money'],
   [/^(skills|workflows)$/, 'skills'], [/^(terminals?|terminalen)$/, 'terminal'], [/^(settings|innstillinger)$/, 'settings'],
   [/^galaxy( view)?$|^galakse$/, 'galaxy'], [/^sphere( view)?$|^kule$/, 'sphere'],
 ];
 const OPEN = /^(?:(?:can|could) you |kan du |go ahead and )?(?:open|show(?: me)?|bring up|pull up|go to|åpne|vis(?: meg)?|gå til)\s+(.+)$/;
 const RUN = /^(?:run|start|launch|kjør)\s+(.+)$/;
 const SAVE = /^(?:remember(?: that)?|note(?: down)?|save(?: this)?|husk(?: at)?|noter)[:,]?\s+(\S[\s\S]*)$/i;
+const TODO = /^(?:add (?:a )?(?:new )?(?:to-?do|task)|new (?:to-?do|task)|to-?do|remind me(?: to)?|remember to|husk å|minn meg på(?: å)?|legg til (?:en )?oppgave|ny oppgave)(?:\s*[:,]\s*|\s+)(\S[\s\S]*)$/i;
+const TODO_END = /^(?:add|put|legg til|sett)\s+(\S.*?)\s+(?:to|on|på|i|til)\s+(?:my |the )?(?:to-?do(?: list)?|task list|huskelisten?(?: min)?|oppgavelisten?(?: min)?)[.!]?$/i;
 const NEEDS = /^(what|which|who|hva|show|vis)\b.*\b(needs? me|need from me|priorit\p{L}*|waiting (on|for) me|venter på meg|trenger meg|må jeg( gjøre)?)( most| first| now| today| først| nå| i dag)*$/u;
 const WORK = /^(?:(?:please|ok|okay|hey|hei) )*(?:(?:can|could|will) you |kan du |i want you to |jeg vil at du skal )?(?:please )?(create|make|build|write|draft|research|generate|design|edit|fix|update|clean|organi[sz]e|analy[sz]e|send|schedule|publish|refactor|code|install|lag|bygg|skriv|rett|oppdater|undersøk|rydd|publiser|analyser)\b/;
 
 export function route(text, { notes = [], skills = [] } = {}) {
   const raw = text.trim(), q = norm(raw);
+  const todo = TODO.exec(raw) ?? TODO_END.exec(raw);
+  if (todo && !/^(list|page|app|calendar)s?\b/i.test(todo[1])) return { tier: 1, action: 'todo', text: todo[1].trim().replace(/[.!]$/, '') };
   const save = SAVE.exec(raw);
   if (save) return { tier: 1, action: 'save', text: save[1].trim() };
   if (NEEDS.test(q)) return { tier: 1, action: 'needs' };

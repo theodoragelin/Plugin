@@ -5,23 +5,10 @@ import DOMPurify from '/lib/dompurify/dist/purify.es.mjs';
 import { Terminal } from '/lib/@xterm/xterm/lib/xterm.mjs';
 import { FitAddon } from '/lib/@xterm/addon-fit/lib/addon-fit.mjs';
 
-const $ = id => document.getElementById(id);
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(k => k != null && k !== false)); return n; };
-const svg = d => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`; return t.content.firstChild; };
-const X = '<path d="m6 6 12 12M18 6 6 18"/>';
-const num = new Intl.NumberFormat('en', { maximumFractionDigits: 0 }), short = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
-async function api(path, body) {
-  let r;
-  try { r = await fetch('/api/' + path, body ? { method: 'POST', body: JSON.stringify(body) } : undefined); }
-  catch { throw new Error('Agentic OS isn’t running. Start it again in the terminal.'); }
-  const data = await r.json();
-  if (!r.ok) throw new Error(data.error);
-  return data;
-}
-let toastTimer;
-function toast(text) { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 4500); }
-const guard = fn => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message); } };
+import { $, el, svg, X, api, toast, guard, dayKey, clock } from './dom.js';
+import { desk, booked, waiting, loadVideos } from './desk.js';
 
+const num = new Intl.NumberFormat('en', { maximumFractionDigits: 0 }), short = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 let S = null, G = { notes: [], links: [] }, view = 'home', area = null, current = null, job = null;
 const web = new Web($('web'), $('labels'), {
   onHover(note, x, y) {
@@ -43,6 +30,7 @@ function go(next) {
   if (next !== 'vault') closeNote(); if (next !== 'home') pickArea(null);
   if (next === 'terminal') showTerminal(activeTerm);
   if (next === 'settings') drawSettings();
+  desk.show(next); document.querySelector('.rail [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   place();
 }
 function place() {
@@ -114,16 +102,23 @@ const sameDay = (a, b) => a.toDateString() === b.toDateString();
 function drawDay() {
   const now = new Date(), first = new Date(now.getFullYear(), now.getMonth(), 1), pad = (first.getDay() + 6) % 7, last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   const cells = ['M', 'T', 'W', 'T', 'F', 'S', 'S', ...Array(pad).fill(''), ...Array.from({ length: last }, (_, i) => i + 1)];
-  const ev = (Array.isArray(S.live?.events) ? S.live.events : []).map(e => ({ ...e, at: new Date(e.start) })).filter(e => typeof e.title === 'string' && !isNaN(e.at));
-  const today = ev.filter(e => sameDay(e.at, now)).sort((a, b) => a.at - b.at);
+  const today = booked(S).filter(e => sameDay(e.at, now)).sort((a, b) => a.at - b.at);
   const old = S.live && !sameDay(new Date(S.live.savedAt), now);
   $('day').replaceChildren(
     el('div', {}, el('div', { textContent: now.toLocaleDateString('en', { weekday: 'long' }) }), el('div', { className: 'big', textContent: now.getDate() }), el('div', { textContent: now.toLocaleDateString('en', { month: 'long' }) })),
     el('div', { className: 'month' }, el('div', { className: 'grid7' }, ...cells.map((c, i) => el('span', { textContent: c, className: i > 6 && c === now.getDate() ? 'now' : '' })))),
     el('div', { className: 'events' }, today.length && !old
-      ? el('ul', {}, ...today.slice(0, 5).map(e => el('li', {}, el('time', { textContent: e.allDay ? 'All day' : e.at.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' }) }), e.title)))
+      ? el('ul', {}, ...today.slice(0, 5).map(e => el('li', {}, el('time', { textContent: e.allDay ? 'All day' : clock(e.at) }), e.title)))
       : el('p', { className: 'quiet', textContent: S.liveError ?? (!S.live ? 'Your calendar shows up after the first refresh.' : old ? `Last refreshed ${ago(S.live.savedAt)}.` : 'Nothing booked today.') }),
-    (!S.live || old || S.liveError) && refreshButton()));
+    (!S.live || old || S.liveError) && refreshButton(), ...drawTodos()));
+}
+function drawTodos() {
+  const open = desk.open.sort((a, b) => a.date + (a.time ?? '99') < b.date + (b.time ?? '99') ? -1 : 1), now = dayKey(new Date());
+  return [el('div', { className: 'todos' }, ...open.slice(0, 5).map(t => el('div', { className: 'todo' }, el('button', { className: 'tick', ariaLabel: `Finish: ${t.title}`, onclick: () => desk.tick(t) }, svg('<path d="m7 12.5 3.4 3.4L17.5 8.5"/>')), el('span', { textContent: t.title }), t.date < now ? el('small', { className: 'late', textContent: 'Late' }) : t.time && el('small', { textContent: t.time }))),
+    el('button', { className: 'link', textContent: open.length > 5 ? `${open.length - 5} more to do` : open.length ? 'Open calendar' : 'Nothing to do today. Open calendar', onclick: () => go('calendar') }))];
+}
+function drawBadges() {
+  for (const [id, n] of [['cal-count', desk.open.length], ['review-count', waiting()]]) { $(id).hidden = !n; $(id).textContent = n; }
 }
 function drawCounts() {
   const list = S.config.countdowns, C = 2 * Math.PI * 9; $('counts').hidden = !list.length;
@@ -256,6 +251,7 @@ const submit = guard(async (text, spoken = false) => {
   if (r.action === 'view') { if (['sphere', 'galaxy'].includes(r.view)) { go('vault'); shape(r.view); } else go(r.view); return; }
   if (r.action === 'open') return openNote(r.path);
   if (r.action === 'save') return toast('Saved to your vault inbox.');
+  if (r.action === 'todo') { await desk.load(S); drawDay(); drawBadges(); return toast(`Added to your to-dos: ${r.item.title}${r.item.date ? `, ${new Date(r.item.date + 'T00:00').toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' })}` : ''}${r.item.time ? ` at ${r.item.time}` : ''}.`, { label: 'Open', run: () => go('calendar') }); }
   if (r.terminal) { go('terminal'); return showTerminal(r.terminal); }
   if (r.action === 'needs') {
     const a = r.needs.length ? `${r.needs.length} thing${r.needs.length === 1 ? '' : 's'} need you. First: ${r.needs[0].text}` : 'Nothing is waiting for you.';
@@ -290,19 +286,21 @@ function drawSettings() {
     field('Your name', el('input', { name: 'name', value: c.name })),
     field('Vault folder', el('input', { name: 'vault', value: c.vault, placeholder: S.vaultRoot ?? '/Users/you/Vault' }), S.vaultError ?? `Using ${S.vaultRoot}`),
     field('Inbox folder', el('input', { name: 'inboxFolder', value: c.inboxFolder }), 'The only place in the vault this app writes to.'),
+    field('Video folder', el('input', { name: 'videoFolder', value: c.videoFolder, placeholder: '~/Movies/Finished' }), 'Finished videos in here, and in its subfolders, show up under Review.'),
+    field('Body log', choose('logToVault', [['true', 'Also save each entry to the vault inbox'], ['false', 'Keep it only in this app']])),
     field('Look', choose('theme', [['room', 'Room'], ['moss', 'Moss'], ['paper', 'Paper']]), 'For your own background, save a picture as data/wallpaper.jpg.'),
     field('Spoken answers', choose('speak', [['true', 'When I ask out loud'], ['false', 'Never']])),
     field('Voice', choose('voice', [['bm_george', 'George, British'], ['bm_fable', 'Fable, British'], ['bf_emma', 'Emma, British'], ['am_michael', 'Michael, American'], ['af_heart', 'Heart, American']]), 'Norwegian answers use this computer’s own Norwegian voice.'),
     el('div', { className: 'field', style: 'align-items:start' }, el('span', { textContent: 'Countdowns' }), el('div', { style: 'display:grid;gap:9px;justify-items:start' }, cds, el('button', { type: 'button', className: 'btn', textContent: 'Add countdown', onclick: () => addCd() }))),
     el('div', { className: 'row' }, el('button', { className: 'btn main', textContent: 'Save' })));
   form.querySelector('[name=vault]').setAttribute('list', 'vaults');
-  form.querySelector('[name=speak]').value = String(c.speak);
+  for (const k of ['speak', 'logToVault']) form.querySelector(`[name=${k}]`).value = String(c[k]);
   form.onsubmit = guard(async e => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(form));
-    d.speak = d.speak === 'true'; d.vault = d.vault.trim();
+    d.speak = d.speak === 'true'; d.logToVault = d.logToVault === 'true'; d.vault = d.vault.trim(); d.videoFolder = d.videoFolder.trim();
     d.countdowns = [...cds.children].map(r => { const [label, start, end] = [...r.querySelectorAll('input')].map(i => i.value.trim()); return { label, start, end }; }).filter(x => x.label || x.end);
     if (d.countdowns.some(x => !x.label || !x.end || x.start >= x.end)) throw new Error('Each countdown needs a name and an end date after its start.');
-    await api('config', d); toast('Saved.'); await refresh(); drawSettings();
+    await api('config', d); toast('Saved.'); await refresh(); drawSettings(); loadVideos();
   });
 }
 document.querySelectorAll('[data-provider]').forEach(b => { b.onclick = guard(async () => { await api('config', { provider: b.dataset.provider }); await refresh(); }); });
@@ -317,7 +315,8 @@ function paint() {
   $('flows').replaceChildren(...S.skills.filter(s => ['flow:plan-today', 'flow:morning-brief', 'flow:weekly-review'].includes(s.id)).map(s => el('button', { type: 'button', textContent: s.title, title: s.description, onclick: () => run(s.id) })), el('button', { type: 'button', textContent: 'All skills', onclick: () => go('skills') }));
   shape(web.shape); tickClock();
 }
-async function refresh() { S = await api('state'); paint(); drawHome(); drawSkills(); drawTabs(S.terminals); }
+desk.init({ go, run, changed: () => { drawDay(); drawBadges(); }, terminal: id => { go('terminal'); showTerminal(id); }, video: id => `/video/${id}` });
+async function refresh() { S = await api('state'); await desk.load(S); paint(); drawBadges(); drawHome(); drawSkills(); drawTabs(S.terminals); }
 async function loadGraph() { G = S.vaultRoot ? await api('graph') : { notes: [], links: [] }; web.load(G); drawTree(); drawHome(); }
 
 let quietUntil = 0;
@@ -337,5 +336,5 @@ function connect() {
   es.onerror = () => { if (Date.now() > quietUntil) { quietUntil = Date.now() + 60_000; toast('Lost contact with Agentic OS. Start it again in the terminal.'); } };
   es.onopen = () => { if (quietUntil) { quietUntil = 0; refresh(); } };
 }
-guard(async () => { await refresh(); await loadGraph(); go(S.vaultRoot ? 'home' : 'settings'); connect(); drawWeek().catch(() => { $('week').hidden = true; }); document.body.dataset.ready = '1'; })();
-setInterval(guard(async () => { if (!document.hidden && S) { S.live = (await api('state')).live; drawDay(); drawChannels(); drawNews(); } }), 60_000);
+guard(async () => { await refresh(); await loadGraph(); go(S.vaultRoot ? 'home' : 'settings'); connect(); loadVideos(); drawWeek().catch(() => { $('week').hidden = true; }); document.body.dataset.ready = '1'; })();
+setInterval(guard(async () => { if (!document.hidden && S) { S.live = (await api('state')).live; await desk.load(S); drawDay(); drawChannels(); drawNews(); } }), 60_000);
